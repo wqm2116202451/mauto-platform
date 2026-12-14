@@ -1,10 +1,10 @@
 // PPT 视图：模板库、AI 生成向导、在线编辑、版本与导出
-import { api, qs, download, state as authState } from '../api.js?v=19';
-import { icon } from '../icons.js?v=19';
+import { api, qs, download, state as authState } from '../api.js?v=20';
+import { icon } from '../icons.js?v=20';
 import {
   $, $$, esc, fmtTime, fmtDateTime, fmtNum, toast, openModal, confirmDialog,
   promptDialog, emptyState, skeletonCards, track, showMenu,
-} from '../ui.js?v=19';
+} from '../ui.js?v=20';
 
 const CATEGORIES = ['全部', '商务汇报', '教育教学', '科技互联网', '医疗健康', '政府政务', '简约通用'];
 const STYLES = ['全部', '简约', '科技', '国潮', '扁平'];

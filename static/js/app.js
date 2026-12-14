@@ -1,16 +1,16 @@
 // 应用入口：登录、侧边栏、最近列表、通知、全局搜索、设置与路由
-import { api, state, setToken, qs, download } from './api.js?v=19';
-import { icon, hydrateIcons } from './icons.js?v=19';
+import { api, state, setToken, qs, download } from './api.js?v=20';
+import { icon, hydrateIcons } from './icons.js?v=20';
 import {
   $, $$, esc, fmtTime, fmtDateTime, toast, openModal, confirmDialog, promptDialog,
   showMenu, emptyState, avatarHtml, debounce, track, closeMenus, closePopovers,
-} from './ui.js?v=19';
-import * as chatView from './views/chat.js?v=19';
-import * as tasksView from './views/tasks.js?v=19';
-import * as newsView from './views/news.js?v=19';
-import * as pluginsView from './views/plugins.js?v=19';
-import * as pptView from './views/ppt.js?v=19';
-import * as projectsView from './views/projects.js?v=19';
+} from './ui.js?v=20';
+import * as chatView from './views/chat.js?v=20';
+import * as tasksView from './views/tasks.js?v=20';
+import * as newsView from './views/news.js?v=20';
+import * as pluginsView from './views/plugins.js?v=20';
+import * as pptView from './views/ppt.js?v=20';
+import * as projectsView from './views/projects.js?v=20';
 
 const NAV_ITEMS = [
   { key: 'chat', name: '新聊天', icon: 'chat', route: '#/chat' },

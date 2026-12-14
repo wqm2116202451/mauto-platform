@@ -1,11 +1,11 @@
 // 项目视图：项目列表、工作区（知识库 + 对话）、成员与设置
-import { api, qs, download, state } from '../api.js?v=19';
-import { icon } from '../icons.js?v=19';
-import * as chatView from './chat.js?v=19';
+import { api, qs, download, state } from '../api.js?v=20';
+import { icon } from '../icons.js?v=20';
+import * as chatView from './chat.js?v=20';
 import {
   $, $$, esc, fmtTime, fmtDateTime, toast, openModal, confirmDialog, promptDialog,
   emptyState, skeletonCards, skeletonRows, avatarHtml, track, showMenu,
-} from '../ui.js?v=19';
+} from '../ui.js?v=20';
 
 const ICONS = ['📁', '🚀', '📊', '🧠', '💡', '📚', '🛠️', '🎯', '🏥', '💰'];
 const COLORS = ['#1A5CC8', '#0F766E', '#6D28D9', '#9F1239', '#B45309', '#334155'];
@@ -44,8 +44,8 @@ async function renderList(page) {
       </div>
     </div>
     <div class="row" style="margin-bottom:16px;align-items:center;flex-wrap:wrap">
-      <div class="search-inline" style="display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:9px;padding:0 10px;height:36px;background:#fff;max-width:360px">
-        ${icon('search')}<input id="prj-q" placeholder="搜索项目名称或描述…" style="border:none;outline:none;flex:1;font-size:12.5px">
+      <div class="search-inline" style="flex:0 1 320px">
+        ${icon('search')}<input id="prj-q" placeholder="搜索项目名称或描述…">
       </div>
       <div class="news-sort" style="margin-left:auto">
         <button data-arch="0" class="active">进行中</button>
@@ -520,8 +520,13 @@ async function renderWorkspace(page, id) {
     const files = ws.project.files || [];
     box.style.overflow = 'auto';
     box.innerHTML = `<div style="padding:18px">
-      <div class="dropzone" id="kb-drop">${icon('upload')}<div style="margin-top:8px">点击或拖拽文件到此处上传</div>
-        <div class="small muted" style="margin-top:4px">支持 PDF / Word / Excel / PPT / TXT / Markdown / 图片，单文件 ≤100MB</div>
+      <div class="dropzone" id="kb-drop">
+        <span class="dz-ico">${icon('cloudUpload')}</span>
+        <div class="dz-main">
+          <b>点击或拖拽文件到这里上传</b>
+          <small>支持 PDF / Word / Excel / PPT / TXT / Markdown / 图片，单文件 ≤100MB</small>
+        </div>
+        <span class="dz-action">选择文件</span>
       </div>
       <div class="section-title" style="margin-top:20px"><div><h3 style="font-size:13.5px">知识库文件（${files.length}/500）</h3>
         <p>解析后的文本会用于项目内问答，并在回答末尾标注文件名</p></div></div>

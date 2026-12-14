@@ -1,10 +1,10 @@
 // 插件视图：市场、我的插件、自建与调试、审核与调用日志
-import { api, qs } from '../api.js?v=19';
-import { icon } from '../icons.js?v=19';
+import { api, qs } from '../api.js?v=20';
+import { icon } from '../icons.js?v=20';
 import {
   $, $$, esc, fmtTime, fmtDateTime, toast, openModal, confirmDialog,
   emptyState, skeletonCards, track, avatarHtml,
-} from '../ui.js?v=19';
+} from '../ui.js?v=20';
 
 const SORTS = [['hot', '最热'], ['rating', '评分'], ['new', '最新']];
 const AUTH_LABELS = { none: '无需鉴权', api_key: 'API Key', oauth: 'OAuth 2.0', bearer: 'Bearer Token' };

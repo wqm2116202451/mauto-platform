@@ -1,10 +1,10 @@
 // 资讯视图：真实 RSS 资讯、行业分类、推荐/最新/热榜、筛选、详情 AI 摘录与收藏
-import { api, qs } from '../api.js?v=19';
-import { icon } from '../icons.js?v=19';
+import { api, qs } from '../api.js?v=20';
+import { icon } from '../icons.js?v=20';
 import {
   $, $$, esc, fmtTime, fmtDateTime, fmtNum, toast, openModal, emptyState,
   skeletonRows, track, copyText,
-} from '../ui.js?v=19';
+} from '../ui.js?v=20';
 
 const SORTS = [['recommend', '推荐'], ['latest', '最新'], ['hot', '热榜']];
 const RANGES = [['all', '全部时间'], ['today', '今天'], ['3d', '近 3 天'], ['7d', '近 7 天'], ['30d', '近 30 天']];

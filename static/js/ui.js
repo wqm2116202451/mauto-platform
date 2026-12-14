@@ -1,6 +1,6 @@
 // UI 基础能力：DOM、Toast、Modal、菜单、时间格式化
-import { icon } from './icons.js?v=19';
-import { api } from './api.js?v=19';
+import { icon } from './icons.js?v=20';
+import { api } from './api.js?v=20';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));

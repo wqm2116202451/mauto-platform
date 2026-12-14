@@ -1,11 +1,11 @@
 // 任务视图：定时任务列表、模板创建、编辑、立即执行与执行历史
-import { api, qs } from '../api.js?v=19';
-import { icon } from '../icons.js?v=19';
-import { renderMarkdown } from '../markdown.js?v=19';
+import { api, qs } from '../api.js?v=20';
+import { icon } from '../icons.js?v=20';
+import { renderMarkdown } from '../markdown.js?v=20';
 import {
   $, $$, esc, fmtDateTime, fmtTime, toast, openModal, confirmDialog, showMenu,
   emptyState, skeletonRows, track,
-} from '../ui.js?v=19';
+} from '../ui.js?v=20';
 
 const FREQ_LABELS = { daily: '每天', workdays: '工作日', weekly: '每周', monthly: '每月' };
 const WEEK_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];

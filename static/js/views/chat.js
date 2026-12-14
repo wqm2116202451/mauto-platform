@@ -1,11 +1,11 @@
 // 聊天视图：流式对话、停止/重新生成、附件、插件、引用与导出
-import { api, state, qs, streamChat, download } from '../api.js?v=19';
-import { icon } from '../icons.js?v=19';
-import { renderMarkdown, bindCopyButtons } from '../markdown.js?v=19';
+import { api, state, qs, streamChat, download } from '../api.js?v=20';
+import { icon } from '../icons.js?v=20';
+import { renderMarkdown, bindCopyButtons } from '../markdown.js?v=20';
 import {
   $, $$, esc, fmtTime, fmtDateTime, toast, openModal, confirmDialog, promptDialog,
   showMenu, emptyState, copyText, debounce, track, fileIcon,
-} from '../ui.js?v=19';
+} from '../ui.js?v=20';
 
 let uid = 0;
 const nextId = (prefix = 'tmp') => `${prefix}_${Date.now()}_${++uid}`;
