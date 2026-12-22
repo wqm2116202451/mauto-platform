@@ -1,7 +1,7 @@
 // 项目视图：项目列表、工作区（知识库 + 对话）、成员与设置
 import { api, qs, download, state } from '../api.js?v=20';
 import { icon } from '../icons.js?v=20';
-import * as chatView from './chat.js?v=20';
+import * as chatView from './chat.js?v=23';
 import {
   $, $$, esc, fmtTime, fmtDateTime, toast, openModal, confirmDialog, promptDialog,
   emptyState, skeletonCards, skeletonRows, avatarHtml, track, showMenu,

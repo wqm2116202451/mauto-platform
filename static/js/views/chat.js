@@ -1,7 +1,7 @@
 // 聊天视图：流式对话、停止/重新生成、附件、插件、引用与导出
 import { api, state, qs, streamChat, download } from '../api.js?v=20';
 import { icon } from '../icons.js?v=20';
-import { renderMarkdown, bindCopyButtons } from '../markdown.js?v=20';
+import { renderMarkdown, bindCopyButtons } from '../markdown.js?v=23';
 import {
   $, $$, esc, fmtTime, fmtDateTime, toast, openModal, confirmDialog, promptDialog,
   showMenu, emptyState, copyText, debounce, track, fileIcon,
@@ -85,10 +85,12 @@ export function mountChat(container, opts = {}) {
 
   container.innerHTML = `
     <div class="chat-wrap">
-      <div class="chat-scroll" data-scroll>
-        <div class="chat-body" data-body></div>
+      <div class="chat-area">
+        <div class="chat-scroll" data-scroll>
+          <div class="chat-body" data-body></div>
+        </div>
+        <button class="scroll-bottom" data-scroll-bottom aria-label="回到底部" title="回到底部">${icon('chevronDown')}</button>
       </div>
-      <button class="scroll-bottom hidden" data-scroll-bottom>${icon('chevronDown')} 回到底部</button>
       <div class="composer-wrap">
         <div class="composer">
           <div class="composer-toolbar" data-toolbar></div>
@@ -302,8 +304,13 @@ function messageHtml(m) {
     input.style.height = `${Math.min(input.scrollHeight, 168)}px`;
   }
   input.addEventListener('input', resize);
+  // 输入法组合输入状态：组合中按 Enter 只上屏候选词，不发送
+  let composing = false;
+  input.addEventListener('compositionstart', () => { composing = true; });
+  input.addEventListener('compositionend', () => { composing = false; });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
+      if (composing || e.isComposing || e.keyCode === 229) return;
       e.preventDefault();
       send();
     }
@@ -376,17 +383,18 @@ function messageHtml(m) {
   }
 
   // -------------------------------------------------- 滚动
+  const bottomBtn = $('[data-scroll-bottom]', container);
   function scrollToBottom(smooth = false) {
     scrollEl.scrollTo({ top: scrollEl.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
     st.autoScroll = true;
-    $('[data-scroll-bottom]', container).classList.add('hidden');
+    bottomBtn.classList.remove('is-visible');
   }
   scrollEl.addEventListener('scroll', () => {
     const gap = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
     st.autoScroll = gap < 120;
-    $('[data-scroll-bottom]', container).classList.toggle('hidden', gap < 220);
+    bottomBtn.classList.toggle('is-visible', gap >= 220);
   });
-  $('[data-scroll-bottom]', container).onclick = () => scrollToBottom(true);
+  bottomBtn.onclick = () => scrollToBottom(true);
 
   // -------------------------------------------------- 发送 / 流式
   async function ensureConversation() {

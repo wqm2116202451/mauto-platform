@@ -1,7 +1,7 @@
 // 任务视图：定时任务列表、模板创建、编辑、立即执行与执行历史
 import { api, qs } from '../api.js?v=20';
 import { icon } from '../icons.js?v=20';
-import { renderMarkdown } from '../markdown.js?v=20';
+import { renderMarkdown } from '../markdown.js?v=23';
 import {
   $, $$, esc, fmtDateTime, fmtTime, toast, openModal, confirmDialog, showMenu,
   emptyState, skeletonRows, track,

@@ -5,8 +5,8 @@ import {
   $, $$, esc, fmtTime, fmtDateTime, toast, openModal, confirmDialog, promptDialog,
   showMenu, emptyState, avatarHtml, debounce, track, closeMenus, closePopovers,
 } from './ui.js?v=20';
-import * as chatView from './views/chat.js?v=20';
-import * as tasksView from './views/tasks.js?v=20';
+import * as chatView from './views/chat.js?v=24';
+import * as tasksView from './views/tasks.js?v=23';
 import * as newsView from './views/news.js?v=20';
 import * as pluginsView from './views/plugins.js?v=20';
 import * as pptView from './views/ppt.js?v=20';
