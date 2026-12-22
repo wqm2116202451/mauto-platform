@@ -630,7 +630,7 @@ function openHelp() {
         <p><b>快捷键</b></p>
         <div class="small" style="margin:6px 0 14px">⌘/Ctrl + K 全局搜索 · ⌘/Ctrl + Shift + O 新建会话 · Esc 关闭弹层</div>
         <p><b>演示说明</b></p>
-        <p class="small muted">本环境使用内置演示模型引擎，回答由规则化模板生成，用于完整体验产品流程；配置 MAUTO_LLM_API_KEY 后可切换真实模型。</p>
+        <p class="small muted">联网回答由真实模型（DeepSeek）基于检索结果归纳生成；未配置模型时使用内置演示引擎。</p>
         <div class="divider"></div>
         <p class="small">遇到问题？可将反馈发送至 support@mauto.ai（演示地址）。</p>
       </div>`,

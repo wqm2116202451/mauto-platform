@@ -40,6 +40,33 @@ function isTableSep(line) {
   return /^\s*\|?[\s:-]+\|[\s:|-]*$/.test(line) && line.includes('-');
 }
 
+function plainText(cell = '') {
+  return String(cell).replace(/[*`~]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim();
+}
+
+// 列宽策略：短内容且不含空格（单词、音标、词性等）整列不折行、按内容自适应；
+// 文字最多的长文本列（记忆建议、说明等）限制最大宽度并收束行数，避免挤压前面的列。
+function renderTable(head, rows) {
+  const totals = head.map((_, idx) => rows.reduce((sum, r) => sum + plainText(r[idx] ?? '').length, 0));
+  const tight = head.map((_, idx) => rows.every((r) => {
+    const cell = plainText(r[idx] ?? '');
+    return cell.length <= 18 && !/\s/.test(cell);
+  }));
+  const longest = totals.indexOf(Math.max(...totals));
+  const isLong = (idx) => idx === longest && !tight[idx];
+  const cls = (idx) => {
+    const list = [tight[idx] ? 'c-tight' : '', isLong(idx) ? 'c-long' : ''].filter(Boolean);
+    return list.length ? ` class="${list.join(' ')}"` : '';
+  };
+  const cellHtml = (text, idx) => {
+    const html = inline(escapeHtml(text));
+    return isLong(idx) ? `<span class="c-long-text" title="${escapeHtml(plainText(text))}">${html}</span>` : html;
+  };
+  const thead = `<thead><tr>${head.map((c, idx) => `<th${cls(idx)}>${inline(escapeHtml(c))}</th>`).join('')}</tr></thead>`;
+  const tbody = `<tbody>${rows.map((r) => `<tr>${head.map((_, idx) => `<td${cls(idx)}>${cellHtml(r[idx] ?? '', idx)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  return `<div class="table-wrap"><table>${thead}${tbody}</table></div>`;
+}
+
 export function renderMarkdown(text = '') {
   const lines = String(text).replace(/\r\n/g, '\n').split('\n');
   const out = [];
@@ -113,9 +140,7 @@ export function renderMarkdown(text = '') {
         rows.push(splitRow(lines[i]));
         i += 1;
       }
-      const thead = `<thead><tr>${head.map((c) => `<th>${inline(escapeHtml(c))}</th>`).join('')}</tr></thead>`;
-      const tbody = `<tbody>${rows.map((r) => `<tr>${head.map((_, idx) => `<td>${inline(escapeHtml(r[idx] ?? ''))}</td>`).join('')}</tr>`).join('')}</tbody>`;
-      out.push(`<table>${thead}${tbody}</table>`);
+      out.push(renderTable(head, rows));
       continue;
     }
 

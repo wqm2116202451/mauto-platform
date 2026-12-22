@@ -528,7 +528,6 @@ function messageHtml(m) {
           temp.citations = data.citations || temp.citations;
           temp.created_at = new Date().toISOString();
           finishStreaming(temp);
-          if (st.abort) st.abort.abort();
         },
         error(data) {
           temp.completed = true;

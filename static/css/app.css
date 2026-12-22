@@ -429,9 +429,14 @@ svg { stroke-width: 1.8; }
 .md pre .code-head button { font-size: 11px; color: var(--ink-2); padding: 2px 8px; border-radius: 5px; }
 .md pre .code-head button:hover { background: #e2e9f4; }
 .md pre code { display: block; padding: 12px 14px; overflow-x: auto; font-size: 12.5px; line-height: 1.65; font-family: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace; color: #24324a; }
-.md table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 12.8px; border-radius: 8px; overflow: hidden; }
-.md th, .md td { border: 1px solid var(--line); padding: 7px 11px; text-align: left; }
+.md .table-wrap { margin: 12px 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.md table { width: 100%; border-collapse: collapse; font-size: 12.6px; border-radius: 8px; overflow: hidden; }
+.md th, .md td { border: 1px solid var(--line); padding: 6px 9px; text-align: left; line-height: 1.5; vertical-align: top; }
 .md th { background: #f5f8fd; font-weight: 600; color: var(--ink); }
+.md th.c-tight, .md td.c-tight { white-space: nowrap; }
+.md td.c-tight { width: 1%; }
+.md th.c-long, .md td.c-long { max-width: 230px; }
+.md .c-long-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink-2); }
 .md tr:nth-child(even) td { background: #fbfcfe; }
 .md a { color: var(--brand); border-bottom: 1px solid #c5d8f8; }
 .md hr { border: none; height: 1px; background: var(--line); margin: 16px 0; }
@@ -780,6 +785,10 @@ svg { stroke-width: 1.8; }
   .modal { width: 100%; }
   .settings-layout { flex-direction: column; }
   .settings-nav { width: 100%; flex-direction: row; overflow-x: auto; }
+  .md .table-wrap { margin: 10px 0; }
+  .md table { font-size: 12px; min-width: 620px; }
+  .md th, .md td { padding: 5px 7px; }
+  .md th.c-long, .md td.c-long { max-width: 150px; }
 }
 
 /* 代码高亮 */
