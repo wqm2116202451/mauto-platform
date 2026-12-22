@@ -37,14 +37,14 @@
 | `MAUTO_LOG_LEVEL` | `info` | 日志级别，输出到 stdout |
 | `MAUTO_FORWARDED_ALLOW_IPS` | `127.0.0.1` | 信任的反向代理地址，用于解析 `X-Forwarded-*` |
 | `MAUTO_ENABLE_SCHEDULER` | `1` | 设为 `0` 可关闭内置任务调度 |
-| `MAUTO_LLM_API_KEY` 等 | 空 | 真实模型配置；不填时使用内置演示引擎 |
+| `MAUTO_LLM_API_KEY` 等 | 空 | 真实模型配置（默认 DeepSeek）；不填时使用内置演示引擎，Key 只放 `.env` |
 
 完整示例见 `.env.example`。真实密钥只放在 `.env` 或托管平台的环境变量里，`.env` 已被 Git 忽略。
 
 ## 3. 本地验证
 
 ```bash
-cd /Users/mairi/AI/2026-11-16/mauto-platform
+cd /Users/mairi/AI/MAuto/mauto-platform
 
 # 方式一：原启动脚本（开发默认 127.0.0.1:8848）
 ./scripts/run.sh
@@ -323,7 +323,7 @@ tar czf mauto-data-$(date +%F).tar.gz -C /var/lib/mauto .
 仓库已在本地初始化（分支 `main`），代码与部署文件已暂存；首次提交前先配置 Git 身份：
 
 ```bash
-cd /Users/mairi/AI/2026-11-16/mauto-platform
+cd /Users/mairi/AI/MAuto/mauto-platform
 
 git config user.name "你的名字"
 git config user.email "you@example.com"

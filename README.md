@@ -5,7 +5,7 @@
 ## 快速开始
 
 ```bash
-cd /Users/mairi/AI/2026-11-16/mauto-platform
+cd /Users/mairi/AI/MAuto/mauto-platform
 ./scripts/run.sh
 ```
 
@@ -56,9 +56,12 @@ mauto-platform/
 | `MAUTO_LOG_LEVEL` | stdout 日志级别，默认 `info` |
 | `MAUTO_FORWARDED_ALLOW_IPS` | 信任的反向代理地址 |
 | `MAUTO_ENABLE_SCHEDULER` | 设为 `0` 时关闭内置任务调度 |
-| `MAUTO_LLM_API_KEY` | 配置后对话改走真实 OpenAI 兼容接口 |
-| `MAUTO_LLM_BASE_URL` | 兼容接口地址，默认 `https://api.openai.com/v1` |
-| `MAUTO_LLM_MODEL` | 模型名，默认 `gpt-4o-mini` |
+| `MAUTO_LLM_API_KEY` | 真实模型 Key（只写在 `.env`）；配置后联网回答走 DeepSeek |
+| `MAUTO_LLM_BASE_URL` | OpenAI 兼容接口地址，默认 `https://api.deepseek.com/v1` |
+| `MAUTO_LLM_MODEL` | 模型名，默认 `deepseek-chat` |
+| `MAUTO_LLM_TIMEOUT` | 单次模型请求超时秒数，默认 30 |
+| `MAUTO_LLM_MAX_TOKENS` | 模型单次最大输出 token，默认 1200 |
+| `MAUTO_LLM_WEB_SOURCE_CHARS` / `MAUTO_LLM_WEB_CONTEXT_CHARS` | 联网回答的单页/合计上下文字符上限 |
 | `MAUTO_SEARCH_ENGINE` | 检索引擎：`auto`（默认，搜狗优先、Bing 兜底）/ `sogou` / `bing` |
 | `MAUTO_SEARCH_MAX_RESULTS` | 返回结果条数，默认 5 |
 | `MAUTO_SEARCH_FETCH_PAGES` | 实际抓取正文的网页数，默认 3 |
