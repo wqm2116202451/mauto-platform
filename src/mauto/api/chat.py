@@ -446,7 +446,19 @@ async def chat_completions(payload: ChatIn, request: Request, user: dict = Depen
                     }
                     plugin_calls.append(call)
                     yield _sse("plugin", call)
-                    answer = await asyncio.to_thread(llm.build_web_answer_remote, content, retrieval)
+                    # 模型归纳可能持续数秒：持续推送进度，避免前端空闲兜底中止请求
+                    task = asyncio.create_task(asyncio.to_thread(
+                        llm.build_web_answer_remote, content, retrieval))
+                    while True:
+                        done, _ = await asyncio.wait({task}, timeout=1.5)
+                        if done:
+                            answer = task.result()
+                            break
+                        if STOP_FLAGS.get(conv_id) or await request.is_disconnected():
+                            task.cancel()
+                            final_status = "stopped"
+                            break
+                        yield _sse("progress", {"text": "正在用模型归纳检索结果…"})
                     # 网页来源排在前，保证回答里的 [n] 与卡片编号一一对应
                     citations = websearch.to_citations(results) + _project_citations(conv)
             if reasoning and final_status == "done":

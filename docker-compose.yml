@@ -18,8 +18,10 @@ services:
       MAUTO_COOKIE_SECURE: "${MAUTO_COOKIE_SECURE:-true}"
       MAUTO_STATIC_CACHE_SECONDS: "${MAUTO_STATIC_CACHE_SECONDS:-86400}"
       MAUTO_LLM_API_KEY: "${MAUTO_LLM_API_KEY:-}"
-      MAUTO_LLM_BASE_URL: "${MAUTO_LLM_BASE_URL:-https://api.openai.com/v1}"
-      MAUTO_LLM_MODEL: "${MAUTO_LLM_MODEL:-gpt-4o-mini}"
+      MAUTO_LLM_BASE_URL: "${MAUTO_LLM_BASE_URL:-https://api.deepseek.com/v1}"
+      MAUTO_LLM_MODEL: "${MAUTO_LLM_MODEL:-deepseek-chat}"
+      MAUTO_LLM_TIMEOUT: "${MAUTO_LLM_TIMEOUT:-30}"
+      MAUTO_LLM_MAX_TOKENS: "${MAUTO_LLM_MAX_TOKENS:-1200}"
     ports:
       # 默认只暴露给本机反向代理（Nginx / Caddy）；直接对外可改为 "8000:8000"
       - "127.0.0.1:8000:8000"

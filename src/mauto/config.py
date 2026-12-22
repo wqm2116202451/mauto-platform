@@ -98,6 +98,34 @@ class Settings:
         return self.cors_origins != ("*",)
 
 
+def _load_env_file() -> None:
+    """加载项目根目录 .env（已存在的环境变量优先，不覆盖）。
+
+    本地开发没有 systemd 的 EnvironmentFile，需要这个轻量加载器；
+    生产 systemd 仍可直接用 EnvironmentFile=/opt/mauto-platform/.env，两者不冲突。
+    """
+    path = Path(os.environ.get("MAUTO_ENV_FILE", str(BASE_DIR / ".env")))
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[7:]
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+_load_env_file()
+
+
 def load_settings() -> Settings:
     env = (_env("MAUTO_ENV", "development") or "development").lower()
     production = env == "production"

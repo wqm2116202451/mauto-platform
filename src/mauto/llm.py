@@ -9,9 +9,14 @@ import json
 import os
 import random
 import re
+import socket
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Iterator
+
+from . import config as _config  # noqa: F401 - 导入即加载项目根目录 .env
+from .websearch import ssl_context
 
 MODELS = [
     {"id": "MAuto-Air", "name": "MAuto-Air", "desc": "轻量快速，适合日常问答"},
@@ -19,8 +24,51 @@ MODELS = [
     {"id": "MAuto-Mini", "name": "MAuto-Mini", "desc": "极速响应，适合短问答"},
 ]
 
-API_KEY = os.environ.get("MAUTO_LLM_API_KEY", "")
-BASE_URL = os.environ.get("MAUTO_LLM_BASE_URL", "https://api.openai.com/v1")
+DEFAULT_BASE_URL = "https://api.deepseek.com/v1"
+DEFAULT_MODEL = "deepseek-chat"
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default).strip()
+
+
+def _int_env(name: str, default: int, lo: int, hi: int) -> int:
+    try:
+        return min(hi, max(lo, int(_env(name, str(default)))))
+    except ValueError:
+        return default
+
+
+def llm_configured() -> bool:
+    return bool(_env("MAUTO_LLM_API_KEY"))
+
+
+def _llm_timeout() -> float:
+    return float(_int_env("MAUTO_LLM_TIMEOUT", 30, 2, 120))
+
+
+def _llm_max_tokens() -> int:
+    return _int_env("MAUTO_LLM_MAX_TOKENS", 1200, 200, 4000)
+
+
+class LLMError(Exception):
+    """真实模型调用失败；reason 为可直接展示给用户的安全描述（不含密钥与原始报错）。"""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _http_reason(status: int) -> str:
+    if status == 402:
+        return "模型服务额度不足（402）"
+    if status in (401, 403):
+        return f"模型服务鉴权失败（{status}）"
+    if status == 429:
+        return "模型服务请求过于频繁（429）"
+    if 500 <= status < 600:
+        return f"模型服务暂时不可用（{status}）"
+    return f"模型服务返回错误（HTTP {status}）"
 
 
 def _clean_prompt(prompt: str) -> str:
@@ -928,40 +976,100 @@ def build_web_answer(query: str, retrieval: dict) -> str:
 
 
 def build_web_answer_remote(query: str, retrieval: dict) -> str:
-    """有真实模型 Key 时，把检索正文作为上下文交给模型，按统一结构生成回答。"""
-    if not API_KEY:
-        return build_web_answer(query, retrieval)
+    """把检索正文作为上下文交给 DeepSeek，由模型对比、归纳并给出结论。
+
+    失败（超时/额度不足/鉴权失败等）时退回本地规则综合，并在回答开头说明降级原因，
+    不向前端暴露密钥或原始报错。
+    """
     results = retrieval.get("results") or []
     if not results:
-        return build_web_answer(query, retrieval)
-    blocks = []
+        if not llm_configured():
+            return build_web_answer(query, retrieval)
+        return _knowledge_answer(query, retrieval)
+    if not llm_configured():
+        return _degrade_answer(query, retrieval, "服务端未配置模型密钥")
+
+    per_source = _int_env("MAUTO_LLM_WEB_SOURCE_CHARS", 1000, 300, 3000)
+    context_limit = _int_env("MAUTO_LLM_WEB_CONTEXT_CHARS", 5200, 1000, 12000)
+    blocks: list[str] = []
+    used = 0
     for idx, src in enumerate(results, 1):
+        if used >= context_limit:
+            break
         body = (src.get("text") or "").strip()
         if not body:
             body = f"（正文未能抓取，仅有搜索摘要：{src.get('snippet') or '无'}）"
-        blocks.append(f"[{idx}] {src.get('title')} ({src.get('url')}) — {src.get('site') or ''}\n{body[:1200]}")
+        body = re.sub(r"\s+", " ", body)
+        body = body[:min(per_source, context_limit - used)]
+        used += len(body)
+        blocks.append(
+            f"[{idx}] {src.get('title')} ({src.get('url')}) — {src.get('site') or ''}\n{body}"
+        )
     prompt = (
-        f"你是严谨的检索问答助手。请只依据下面编号的检索资料，回答用户问题：{query}\n\n"
-        "必须按以下结构输出中文 Markdown，不要逐条摘抄原文，要归纳、比较并给出判断：\n"
-        "1. 开头一行 `> **结论**：`，直接回答问题，句末标注依据编号；\n"
-        "2. `## 结论要点`：2-4 条，每条是可独立成立的结论，句末标注 [编号]；\n"
-        "3. `## 跨来源对比`，包含三个子节：\n"
-        "   - `### 一致点`：多个来源共同支持的说法，标注各自编号；\n"
-        "   - `### 分歧点与不确定性`：来源之间的矛盾、口径差异或证据不足，必须具体说明哪个来源说什么；\n"
-        "   - `### 证据强弱`：Markdown 表格，列出每个来源的关键信息、证据强度（强/中/弱）与判断依据；\n"
-        "4. `## 综合总结与建议观点`：给出你的综合判断、明确观点，以及适用边界或需要核实之处。\n\n"
-        "规则：每个事实性表述后必须标注 [编号]，编号只能来自资料编号 1 到 N；"
-        "不同来源矛盾时并列呈现并说明证据强弱，不得强行下结论；资料不足时写\"资料不足以判断\"；"
-        "不得编造资料中没有的事实、数据或来源；不要输出\"参考来源\"列表（系统会自动附加）。\n\n"
-        + "\n\n".join(blocks)
+        f"用户问题：{query}\n\n"
+        "请基于下面编号的检索资料作答。资料之外的通识可以用，但不得编造资料中没有的事实、数据或来源。\n\n"
+        "先判断问题类型再决定组织方式，不要套用固定模板：\n"
+        "- 推荐 / 清单 / 列举类：给 5-8 条，每条“名称 + 一两句简介”，按相关度或时间排序，不要写分析小节；"
+        "条目要与主题同类，不要用明显不符的内容（如非青春题材）凑数；严格条件下不足时改用“近年同类作品”补足，"
+        "并在开头一句话说明“严格符合该条件的较少，以下是同类推荐”，保证清单完整可用；\n"
+        "- 说明 / 是什么 / 为什么类：用连贯段落讲清楚，必要时分 2-3 段；\n"
+        "- 对比 / 选型类：先用一句话给结论，再用要点或表格列关键差异，最后给一句建议；\n"
+        "- 操作 / 怎么做类：给有序步骤，能省略的铺垫都省略。\n\n"
+        "来源标注方式（清单类）：开头用一句话说明“带 ※ 的条目由模型知识补充、未经来源核实”，"
+        "属于模型知识的条目在名称前加 ※，其余条目照常用 [n] 标来源；不要每条都堆免责声明。\n\n"
+        "其他要求：\n"
+        "1. 简洁优先：能一句说清就不写三句，不重复、不空话，不写“综上”“以上仅供参考”这类套话；\n"
+        "2. 引用轻量：只在关键事实后用 [n] 标来源编号，编号只能是 1 到 N；不要自己写“参考来源”列表；\n"
+        "3. 资料有矛盾或缺失时，在相应位置用一句话说明即可，不要单开一节长篇分析；\n"
+        "4. 不得虚构作品名、评分、播放平台、上映日期与链接：想不起确切剧名或书名时不要用“暂译”“某剧”造名，"
+        "宁可换一部你确定存在的作品；没把握的细节写“待核实”；\n"
+        "5. 直接给回答正文；需要先给结论时用一句话开头即可，不要写“结论/要点/跨来源对比/综合总结”这类小节标题；"
+        "长度随问题复杂度自适应，清单类可到 800 字。\n\n"
+        "检索资料：\n" + "\n\n".join(blocks)
     )
     try:
-        text = _remote(prompt)
-    except Exception:  # noqa: BLE001 - 远程失败时回退到本地综合
-        return build_web_answer(query, retrieval)
-    refs = "\n\n## 参考来源\n" + "\n".join(
-        f"{i}. [{s.get('title')}]({s.get('url')}) — {s.get('site')}" for i, s in enumerate(results, 1))
-    return text.strip() + refs
+        text = _remote(prompt, max_tokens=_llm_max_tokens(), temperature=0.3)
+    except LLMError as exc:
+        return _degrade_answer(query, retrieval, exc.reason)
+    return text.strip() + _source_line(results)
+
+
+def _source_line(results: list[dict], limit: int = 5) -> str:
+    """末尾一行轻量来源，正文里已有 [n] 角标，这里只做索引。"""
+    items = []
+    for idx, src in enumerate(results[:limit], 1):
+        title = _shorten(_clean_prompt(src.get("title") or ""), 26)
+        url = src.get("url") or ""
+        items.append(f"[{idx}] [{title}]({url})" if url else f"[{idx}] {title}")
+    return "\n\n来源：" + " · ".join(items) if items else ""
+
+
+def _knowledge_answer(query: str, retrieval: dict) -> str:
+    """检索无可用结果时，用模型自身知识作答，并在开头明确标注来源性质。"""
+    prompt = (
+        f"用户问题：{query}\n\n"
+        "本次联网检索没有拿到可用资料（可能被限流或该问题缺少可抓取网页）。\n"
+        "请基于你自己的通用知识直接回答，要求：\n"
+        "1. 第一行固定输出：`> **提示**：未检索到可靠来源，以下内容来自模型知识，请自行核对官方信息。`\n"
+        "2. 按问题类型组织：推荐/清单/列举类给 5-8 条“名称 + 一两句简介”，条目要完整可用；"
+        "说明类用连贯段落；对比类先给一句结论再列差异；操作类给有序步骤。不要套固定模板，不要写分析小节；\n"
+        "3. 简洁优先，能一句说清就不写三句；\n"
+        "4. 不得虚构评分、播放平台、上映日期与链接；没把握的细节写“待核实”，也不要因资料不足拒绝回答；\n"
+        "5. 全文 200-700 字，清单类可到 800 字。\n"
+    )
+    try:
+        text = _remote(prompt, max_tokens=_llm_max_tokens(), temperature=0.4)
+    except LLMError as exc:
+        return _degrade_answer(query, retrieval, exc.reason)
+    return text.strip()
+
+
+def _degrade_answer(query: str, retrieval: dict, reason: str) -> str:
+    notice = (
+        f"> **降级提示**：{reason}，本次已自动改用本地规则对检索结果做归纳，"
+        "结论可能不如模型生成准确，可稍后重试。\n\n"
+    )
+    return notice + build_web_answer(query, retrieval)
 
 
 def build_reasoning(prompt: str) -> str:
@@ -1029,27 +1137,58 @@ def stream_text(text: str, *, delay: float = 0.012, chunk: int = 4) -> Iterator[
 
 def generate_once(prompt: str, **kwargs) -> str:
     """非流式生成（任务执行、PPT 大纲等场景）。"""
-    if API_KEY:
+    if llm_configured():
         try:
             return _remote(prompt, **kwargs)
-        except Exception:  # noqa: BLE001 - 降级到内置引擎
+        except LLMError:  # 降级到内置引擎
             pass
     return build_answer(prompt, **kwargs)
 
 
-def _remote(prompt: str, model: str = "MAuto-Air", **_: object) -> str:
-    body = json.dumps({
-        "model": os.environ.get("MAUTO_LLM_MODEL", "gpt-4o-mini"),
-        "messages": [{"role": "user", "content": prompt}],
+def _remote(prompt: str, *, system: str | None = None, max_tokens: int | None = None,
+            temperature: float | None = None, **_: object) -> str:
+    """调用 OpenAI 兼容接口（默认 DeepSeek），失败时抛出可安全展示的 LLMError。"""
+    base_url = _env("MAUTO_LLM_BASE_URL", DEFAULT_BASE_URL).rstrip("/")
+    messages: list[dict] = []
+    if system:
+        messages.append({"role": "system", "content": system})
+    messages.append({"role": "user", "content": prompt})
+    payload: dict = {
+        "model": _env("MAUTO_LLM_MODEL", DEFAULT_MODEL),
+        "messages": messages,
         "stream": False,
-    }).encode()
+    }
+    if max_tokens:
+        payload["max_tokens"] = int(max_tokens)
+    if temperature is not None:
+        payload["temperature"] = float(temperature)
+    timeout = _llm_timeout()
     req = urllib.request.Request(
-        f"{BASE_URL.rstrip('/')}/chat/completions", data=body,
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {API_KEY}"},
+        f"{base_url}/chat/completions", data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json",
+                 "Authorization": f"Bearer {_env('MAUTO_LLM_API_KEY')}"},
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        data = json.loads(resp.read().decode())
-    return data["choices"][0]["message"]["content"]
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ssl_context()) as resp:
+            raw = resp.read()
+    except urllib.error.HTTPError as exc:
+        raise LLMError(_http_reason(exc.code)) from None
+    except (TimeoutError, socket.timeout):
+        raise LLMError(f"模型服务响应超时（{int(timeout)} 秒）") from None
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, (TimeoutError, socket.timeout)):
+            raise LLMError(f"模型服务响应超时（{int(timeout)} 秒）") from None
+        raise LLMError("无法连接模型服务") from None
+    except OSError:
+        raise LLMError("无法连接模型服务") from None
+    try:
+        data = json.loads(raw.decode("utf-8", errors="ignore"))
+        content = data["choices"][0]["message"]["content"]
+    except (json.JSONDecodeError, KeyError, IndexError, TypeError):
+        raise LLMError("模型返回格式异常") from None
+    if not isinstance(content, str) or not content.strip():
+        raise LLMError("模型返回空内容")
+    return content
 
 
 def build_ppt_outline(topic: str, pages: int = 10, extra: str = "") -> list[dict]:

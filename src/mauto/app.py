@@ -23,8 +23,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 STATIC_DIR = BASE_DIR / "static"
 
 from . import db, newssource  # noqa: E402
-from .api import chat, misc, news, plugins, ppt, projects, tasks  # noqa: E402
 from .config import configure_logging, settings  # noqa: E402
+from .api import chat, misc, news, plugins, ppt, projects, tasks  # noqa: E402
 from .deps import ApiError  # noqa: E402
 from .scheduler import start_scheduler  # noqa: E402
 from .seed import seed_all  # noqa: E402

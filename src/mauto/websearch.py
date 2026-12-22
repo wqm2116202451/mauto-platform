@@ -1,9 +1,9 @@
 """真实联网检索：搜索结果抓取 + 网页正文提取。
 
-仅依赖 Python 标准库，无需额外 Key。默认走 360 搜索（中文问句相关性更好），
-失败时依次回退搜狗与 Bing。可用环境变量调整：
+仅依赖 Python 标准库，无需额外 Key。默认走移动版百度（在数据中心 IP 上仍可用），
+失败时依次回退 360、搜狗与 Bing。可用环境变量调整：
 
-    MAUTO_SEARCH_ENGINE       auto（默认）/ 360 / sogou / bing
+    MAUTO_SEARCH_ENGINE       auto（默认）/ baidu / 360 / sogou / bing
     MAUTO_SEARCH_BASE         Bing 搜索地址，默认 https://cn.bing.com/search
     MAUTO_SEARCH_MAX_RESULTS  最多返回结果数，默认 5
     MAUTO_SEARCH_FETCH_PAGES  实际抓取正文的页面数，默认 5
@@ -49,8 +49,8 @@ _BLOCK_RE = re.compile(r"(?is)<(script|style|noscript|template|svg|iframe|nav|he
 _SENT_SPLIT = re.compile(r"(?<=[。！？!?；;])\s*|\n+")
 
 
-def _ssl_context() -> ssl.SSLContext:
-    """部分 Python 安装不带 CA 证书，按候选路径兜底。"""
+def ssl_context() -> ssl.SSLContext:
+    """部分 Python 安装不带 CA 证书，按候选路径兜底。模型请求与网页抓取共用。"""
     global _SSL_CONTEXT
     if _SSL_CONTEXT is not None:
         return _SSL_CONTEXT
@@ -83,7 +83,7 @@ def _headers() -> dict:
 def _get(url: str, timeout: float) -> tuple[str, str]:
     """返回 (解码后的文本, 最终 URL)。"""
     req = urllib.request.Request(url, headers=_headers())
-    with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as resp:
+    with urllib.request.urlopen(req, timeout=timeout, context=ssl_context()) as resp:
         raw = resp.read(2_500_000)
         final_url = resp.geturl()
         charset = resp.headers.get_content_charset()
@@ -140,6 +140,43 @@ def _site_of(url: str) -> str:
         return urllib.parse.urlparse(url).netloc.removeprefix("www.")
     except ValueError:
         return ""
+
+
+def _search_baidu(query: str, limit: int, timeout: float) -> list[dict]:
+    """移动版百度：数据中心 IP 上仍可用，PC 版与 360/搜狗会触发验证码。"""
+    url = "https://m.baidu.com/s?" + urllib.parse.urlencode({"word": query})
+    page, _ = _get(url, timeout)
+    blocks = re.split(r'(?=<div[^>]*class="c-result(?![-\w]))', page)[1:]
+    results: list[dict] = []
+    seen: set[str] = set()
+    for block in blocks:
+        mu = re.search(r'"mu":"(.*?)"', block)
+        if not mu:
+            continue
+        link = html.unescape(mu.group(1)).replace("\\/", "/").replace("\\u002F", "/")
+        if not link.startswith("http") or "recommend_list" in link:
+            continue
+        h3 = re.search(r'<h3[^>]*>(.*?)</h3>', block, re.S)
+        title = _text_of(h3.group(1)) if h3 else ""
+        if not title:
+            continue
+        key = link.split("#")[0]
+        if key in seen:
+            continue
+        seen.add(key)
+        sn = (re.search(r'<div[^>]*data-module="summary"[^>]*>(.*?)</div>', block, re.S)
+              or re.search(r'<div[^>]*class="[^"]*cos-line-clamp[^"]*"[^>]*>(.*?)</div>', block, re.S))
+        snippet = _text_of(sn.group(1)) if sn else _text_of(block).replace(title, "", 1)[:200]
+        results.append({
+            "title": title,
+            "url": link,
+            "site": _site_of(link),
+            "snippet": re.sub(r"\s+", " ", snippet)[:300],
+            "date": "",
+        })
+        if len(results) >= limit:
+            break
+    return results
 
 
 def _search_360(query: str, limit: int, timeout: float) -> list[dict]:
@@ -270,27 +307,75 @@ def _search_bing(query: str, limit: int, timeout: float) -> list[dict]:
     return results
 
 
+def _looks_relevant(query: str, results: list[dict]) -> bool:
+    """结果与问题要有足够重合，否则视为引擎返回了无关内容。
+
+    中文问句没有空格，不能把整句当成一个关键词，改用汉字覆盖率判断；
+    英文单词与四位年份按整词匹配。
+    """
+    blob = " ".join(f"{r.get('title', '')} {r.get('snippet', '')} {r.get('site', '')}" for r in results)
+    if not blob.strip():
+        return False
+    ascii_terms = [t for t in re.findall(r"[A-Za-z]{3,}|\d{4}", query)]
+    if any(t.lower() in blob.lower() for t in ascii_terms):
+        return True
+    chars = {c for c in query if "\u4e00" <= c <= "\u9fff"}
+    if not chars:
+        return True
+    covered = sum(1 for c in chars if c in blob)
+    return covered / len(chars) >= 0.34
+
+
+_REQUEST_WORDS = re.compile(
+    r"(帮我|帮忙|请问|麻烦|给我|我想知道|我想了解|推荐一下|推荐下|介绍一下|介绍下|介绍|"
+    r"讲讲|讲一下|说说|说一下|列一下|列出来|列个清单|列举一下|"
+    r"讲的是什么|讲了什么|说的是什么|说了什么|是什么内容|内容是什么|剧情是什么)")
+
+_META_CLAUSE = re.compile(r"把[^，,。？?！!；;]{1,30}列(?:出来|一下)")
+
+
+_MEDIA_WORDS = re.compile(r"(电视剧|电影|剧集|短剧|网剧|动漫|动画|综艺|小说|纪录片|微电影)")
+
+
+def _query_variants(query: str) -> list[str]:
+    """生成检索词变体：先补“剧情介绍”这类可检索的信息性后缀，再用去请求语句的原句兜底。"""
+    cleaned = _META_CLAUSE.sub(" ", query)
+    cleaned = _REQUEST_WORDS.sub(" ", cleaned)
+    cleaned = re.sub(r"[\s，,。.？?！!、；;]+", " ", cleaned).strip()
+    cleaned = re.sub(r"(的|吗|呢|啊|吧)$", "", cleaned).strip()
+    variants: list[str] = []
+    if _MEDIA_WORDS.search(cleaned):
+        core = re.sub(r"\s+", " ", _MEDIA_WORDS.sub(" ", cleaned)).strip()
+        if core:
+            variants.append(f"{core} 剧情介绍")
+    variants += [cleaned, query.strip()]
+    return [v for v in dict.fromkeys(variants) if v]
+
+
 def search(query: str, limit: int | None = None, timeout: float | None = None) -> tuple[list[dict], str]:
-    """抓取搜索结果列表，返回 (结果, 实际使用的引擎)。默认搜狗，失败时回退 Bing。"""
+    """抓取搜索结果列表，返回 (结果, 实际使用的引擎)。默认依次尝试百度、360、搜狗、Bing。"""
     limit = limit or MAX_RESULTS
     timeout = timeout or TIMEOUT
     engine = os.environ.get("MAUTO_SEARCH_ENGINE", "auto").lower()
-    order = ["360", "sogou", "bing"] if engine in ("auto", "") else [engine]
+    order = ["baidu", "360", "sogou", "bing"] if engine in ("auto", "") else [engine]
     errors: list[str] = []
-    for name in order:
-        try:
-            if name == "360":
-                results = _search_360(query, limit, timeout)
-            elif name == "sogou":
-                results = _search_sogou(query, limit, timeout)
-            else:
-                results = _search_bing(query, limit, timeout)
-        except Exception as exc:  # noqa: BLE001 - 单个引擎失败可切换
-            errors.append(f"{name}:{type(exc).__name__}")
-            continue
-        if results:
-            return results, name
-        errors.append(f"{name}:empty")
+    for variant in _query_variants(query):
+        for name in order:
+            try:
+                if name == "baidu":
+                    results = _search_baidu(variant, limit, timeout)
+                elif name == "360":
+                    results = _search_360(variant, limit, timeout)
+                elif name == "sogou":
+                    results = _search_sogou(variant, limit, timeout)
+                else:
+                    results = _search_bing(variant, limit, timeout)
+            except Exception as exc:  # noqa: BLE001 - 单个引擎失败可切换
+                errors.append(f"{name}:{type(exc).__name__}")
+                continue
+            if results and _looks_relevant(variant, results):
+                return results, name
+            errors.append(f"{name}:{'irrelevant' if results else 'empty'}")
     if errors:
         raise RuntimeError("；".join(errors))
     return [], "none"
